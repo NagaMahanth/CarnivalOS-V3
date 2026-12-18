@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+test('quantity changes retain customer details and order actions render', async () => {
+  const handlers = {};
+  const root = { innerHTML:'', addEventListener:(name,fn) => { handlers[name] = fn; } };
+  const store = new Map();
+  globalThis.document = { querySelector:() => root };
+  globalThis.window = { addEventListener:() => {} };
+  globalThis.localStorage = { getItem:k => store.get(k), setItem:(k,v) => store.set(k,v) };
+  globalThis.confirm = () => true;
+  await import('../src/app.js');
+  const click = (action,id='',method='') => handlers.click({ target:{ closest:() => ({ dataset:{ action,id,method } }) } });
+  click('page','New order');
+  handlers.input({ target:{ dataset:{ draft:'name' }, value:'Alex' } });
+  handlers.input({ target:{ dataset:{ draft:'phone' }, value:'9876543210' } });
+  click('add','burger');
+  click('add','burger');
+  click('minus','burger');
+  assert.match(root.innerHTML, /value="Alex"/);
+  assert.match(root.innerHTML, /value="9876543210"/);
+  click('place');
+  const state = JSON.parse(store.get('carnivalos-v3-demo'));
+  assert.equal(state.orders[0].name, 'Alex');
+  assert.equal(state.orders[0].phone, '9876543210');
+  click('accept',state.orders[0].id);
+  click('page','Payments');
+  assert.match(root.innerHTML, /Confirm UPI/);
+  click('pay',state.orders[0].id,'UPI');
+  assert.match(root.innerHTML, /Confirmed · UPI/);
+});
